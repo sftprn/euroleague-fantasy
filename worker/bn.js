@@ -234,6 +234,17 @@ export async function scheduledBn(env, at = Date.now()) {
 export async function handleBn(request, env) {
   if (!env.DB) return json({ error: "D1 database not bound as DB" }, { status: 500 });
   await setup(env.DB);
+  if (request.method === "GET" && new URL(request.url).searchParams.has("raw")) {   // what BasketNews itself says for the round (read-only, for checking)
+    const cfg = await readCfg(env.DB);
+    const round = +new URL(request.url).searchParams.get("raw") || JSON.parse((await env.DB.prepare("SELECT v FROM kv WHERE k = 'league'").first())?.v || "null")?.round;
+    const out = { round, teams: [] };
+    for (const [n, id] of Object.entries(cfg.teams || {})) {
+      const L = (await gql(Q_LINEUP, { t: id, l: cfg.league, r: round - 1 }))?.fantasyTeamLineupRecordFromClient;
+      out.teams.push({ coach: n, title: L?.fantasyTeam?.title, bnRound: L?.fantasyRound,
+        players: (L?.players || []).map(c => `${c.cardIdentifier}${c.captain ? " (C)" : ""} ${c.player.firstName} ${c.player.lastName} ${c.player.team?.team?.abbreviation || "?"}`) });
+    }
+    return json(out);
+  }
   if (request.method === "GET") {
     const cfg = await readCfg(env.DB);
     return json({ url: cfg.team ? `https://fantasy.basketnews.com/lt/teams/${cfg.team}` : "", last: cfg.last || null, done: cfg.done || null });
