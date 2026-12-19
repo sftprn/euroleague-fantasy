@@ -6,6 +6,7 @@
      line(gameCode, code)     → that player's line (or null)
      stretches(gameCode)      → {len, now, live, pl:{personCode: [[fromMin, toMin], …]}}   (game minutes, 0 … 40 + 5 per OT)
      plays(gameCode, code)    → that player's play-by-play, newest first: [{per, clock, type, info, team, a, b, n}]
+     allPlays(gameCode)       → every player's plays, oldest first: {live, list:[{per, clock, code, type, n}]}
      history(code, club, games, onRow) → rows [{r, c, u, home, opp, pts, oppPts, win, live, played, min, mins, pir, adj}]
                                  games = the page's schedule list ({c, r, u, p, h:{c}, a:{c}}); onRow fires as each game arrives
    Finished games are kept on this phone (compact form) and re-checked once an hour, because Euroleague sometimes corrects
@@ -191,6 +192,17 @@
       type: e.PLAYTYPE, info: String(e.PLAYINFO || "").trim(), team: String(e.CODETEAM || "").trim(),
       a: e.POINTS_A, b: e.POINTS_B, n: e.NUMBEROFPLAY})).reverse();
   }
+  // every play in the game, oldest first (for the Teams race: live plays and the round's history)
+  async function allPlays(gc, fresh){
+    const pbp = fresh ? await getJSON(`${LIVE_API}/PlayByPlay?gamecode=${gc}&seasoncode=${SEASON}`).catch(() => null) : await rawPbp(gc);
+    if (!pbp) return {live: false, list: []};
+    const out = [];
+    PERIODS.forEach((k, qi) => (pbp[k] || []).forEach(e => out.push({e, per: "Q" + (qi + 1)})));
+    let ot = 0; (pbp.ExtraTime || []).forEach(e => { if (e.PLAYTYPE === "BP") ot++; out.push({e, per: "OT" + Math.max(1, ot)}); });
+    return {live: !!pbp.Live, list: out.filter(({e}) => code(e.PLAYER_ID)).map(({e, per}) => ({
+      per, clock: /^\d{1,2}:\d{2}$/.test(String(e.MARKERTIME ?? "").trim()) ? String(e.MARKERTIME).trim().replace(/^0(?=\d:)/, "") : "",
+      code: code(e.PLAYER_ID), type: e.PLAYTYPE, n: e.NUMBEROFPLAY}))};
+  }
   function stretches(gc){
     const key = `elf.stints3.${SEASON}.${gc}`;           // v3: finished games kept with the old overtime miscount are recomputed
     const c = store.get(key);
@@ -234,5 +246,5 @@
     return rows;
   }
 
-  window.ElData = {SEASON, box, line, stretches, plays, history, buildStretches, keep, stamp};
+  window.ElData = {SEASON, box, line, stretches, plays, allPlays, history, buildStretches, keep, stamp};
 })();

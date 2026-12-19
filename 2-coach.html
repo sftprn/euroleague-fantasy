@@ -84,6 +84,7 @@
   .hpl.appear{animation:hplIn .2s ease-out}            /* "PIR" fades in when a team page first shows it, then stays put between teams */
   @keyframes hplIn{from{opacity:0}to{opacity:1}}
   .hd-logo{grid-area:1/1} #coachName{grid-area:1/2} .hpn{grid-area:1/3}
+  .hpn.fsb{width:44px;padding:0;display:grid;place-items:center}   /* league table: full-screen race */
   /* Teams table screen: the EuroLeague logo (its own orange) left of the headline */
   .hd-logo{width:32px;height:32px;display:block;margin-right:10px}
   .hd-logo[hidden]{display:none}
@@ -362,7 +363,7 @@ document.addEventListener("touchmove", e => { if (e.touches.length > 1) e.preven
 <header class="top" id="top">
   <div class="bar">
     <div class="title" id="title">
-      <img class="hd-logo fx" id="hdLogo" src="assets/euroleague.svg" alt="EuroLeague" hidden><h1 id="coachName" class="fx">&nbsp;</h1><button class="hpn fx" id="hPirN" type="button" aria-haspopup="menu" aria-expanded="false" aria-label="Go to another team" hidden>0.0</button>
+      <img class="hd-logo fx" id="hdLogo" src="assets/euroleague.svg" alt="EuroLeague" hidden><h1 id="coachName" class="fx">&nbsp;</h1><button class="hpn fx" id="hPirN" type="button" aria-haspopup="menu" aria-expanded="false" aria-label="Go to another team" hidden>0.0</button><button class="hpn fsb fx" id="fsBtn" type="button" aria-label="Full-screen race" title="Full screen" hidden></button>
 <small class="hpl" id="hPirL" hidden>PIR</small>
     </div>
   </div>
@@ -419,15 +420,17 @@ document.addEventListener("touchmove", e => { if (e.touches.length > 1) e.preven
 <script src="assets/nav.js"></script>
 <script src="assets/player-sheet.js"></script>
 <script src="assets/game-sheet.js"></script>
+<script src="assets/race.js"></script>
+<script src="assets/overtake.js"></script>
 <script>
 /* ───────── league (hardcoded, same as the league page) ───────── */
 const COACHES = [
-  {name:"Justelis", team:"SPEEDsters"},
-  {name:"Darius",   team:"SPERMOS VAIKAI"},
-  {name:"Deivis",   team:"Kundžiai"},
-  {name:"Novikas",  team:"Vilkmergė"},
-  {name:"Titas",    team:"Geri Sprendimai 0.7"},
-  {name:"Saimonas", team:"KĖDAINIETIS"},
+  {name:"Justelis", team:"SPEEDsters",          face:"justinas",   color:"#4FC3F7"},
+  {name:"Darius",   team:"SPERMOS VAIKAI",      face:"darius",     color:"#FF6B1A"},
+  {name:"Deivis",   team:"Kundžiai",            face:"deividas_m", color:"#B388FF"},
+  {name:"Novikas",  team:"Vilkmergė",           face:"deividas_n", color:"#3DDC84"},
+  {name:"Titas",    team:"Geri Sprendimai 0.7", face:"titas",      color:"#FFD54F"},
+  {name:"Saimonas", team:"KĖDAINIETIS",         face:"saimonas",   color:"#FF5C8A"},
 ];
 
 /* ───────── config ───────── */
@@ -760,8 +763,10 @@ function renderHeader(){
     $("#hdLogo").hidden = false;
     $("#metaTxt").innerHTML = DEMO ? '<span class="demo-pill">DEMO</span>' : "";   // just the page dots (the live dot shows next to a team's points only)
     $("#hPirN").hidden = $("#hPirL").hidden = true;
+    $("#fsBtn").hidden = lgEditing;
     return;
   }
+  $("#fsBtn").hidden = true;
   $("#hdLogo").hidden = true;
   $("#coachName").textContent = teamOf(cur);
   document.title = `${teamOf(cur)} · EL Fantasy`;
@@ -796,7 +801,7 @@ function renderLeague(){
   $("#bnBox").hidden = !lgEditing;
   if (lgEditing && list.querySelector(".team-input")) return;          // don't redraw under the keyboard
   if (lgEditing){                                                      // edit names and totals-before-this-round in one list
-    list._html = null;                                   // edit mode writes the list itself
+    list._html = null; list._race = false;               // edit mode writes the list itself
     list.innerHTML = `<div class="sec-t">HEADLINE</div><div class="list"><div class="row editing"><div class="who">
         <input class="team-input title-input" value="${esc(pageTitle())}" placeholder="Teams" maxlength="40" autocomplete="off" aria-label="Teams page headline">
         <span class="plus-rd">Shown in the top bar of this page, for everyone</span></div></div></div>
@@ -809,15 +814,93 @@ function renderLeague(){
     </div>`).join("") + `</div>`;
     return;
   }
-  // the list's header says what it shows; "Show …" on the right switches Round ⇄ Total (remembered on this phone)
-  const tot = sortBy === "total", rd = `Round${round ? " " + round : ""}`;
-  setHTML(list, `<div class="list tbl"><div class="th"><span class="lt">${tot ? "Total" : rd}</span><button class="hd-btn" type="button" data-sort="${tot ? "round" : "total"}">Show ${tot ? rd : "Total"}</button></div>${rows.map((c, i) => `
-    <div class="row${i === 0 ? " lead" : ""}" data-team="${esc(c.name)}" role="button" tabindex="0">
-      <div class="rank">${i + 1}</div>
-      <div class="who"><b>${esc(c.team)}</b></div>
-      <div class="c-pts">${!tot && c.live ? '<i class="live-dot"></i>' : ""}${fmtShort(tot ? c.sum : c.total)}</div>
-    </div>`).join("")}</div>`);
+  // the race (assets/race.js): faces, places, bars; "Show Total / Round" and "Show History" in its header; tap a team → its page
+  Race.render(list, raceRows(), {mode: sortBy, round, title: pageTitle()});
 }
+/* rows for the race: this round, the season total, and who is on court right now (counting players only) */
+function raceRows(){
+  return COACHES.map(c => {
+    const r = coachTotal(c.name), base = baseOf(c.name), on = [];
+    if (games.length) rosters[c.name].forEach(p => { const s = stateOf(p, c.name); if (s.kind === "live" && s.on && s.share > 0) on.push({name: p.name, pir: s.raw}); });
+    return {n: c.name, team: teamOf(c.name), face: `assets/faces/${c.face}.webp`, color: c.color, rd: r.total, sum: r1(base + r.total), live: r.live, on: on.sort((a, b) => b.pir - a.pir)};
+  });
+}
+Race.init({
+  onTeam: n => goTo(n),
+  onMode: m => { sortBy = m; try{ localStorage.setItem("elf.teamsSort", sortBy); }catch{} renderLeague(); },
+});
+$("#fsBtn").innerHTML = window.RACE_EXPAND_ICON || "⤢";
+$("#fsBtn").onclick = () => Race.openFs();
+
+/* plays: pills above the bars when a counting player's PIR moves, the round's play list, and overtake banners */
+const PLAY_TXT = {"2FGM": "made 2", "3FGM": "made 3", FTM: "free throw", "2FGA": "missed 2", "3FGA": "missed 3", FTA: "missed FT", D: "def. rebound", O: "off. rebound",
+  AS: "assist", ST: "steal", TO: "turnover", FV: "block", AG: "shot blocked", CM: "foul", RV: "foul drawn", CMT: "technical", CMU: "unsportsmanlike", OF: "offensive foul", CMD: "disqualified", B: "bench foul"};
+const PLAY_PIR = {"2FGM": 2, "3FGM": 3, FTM: 1, "2FGA": -1, "3FGA": -1, FTA: -1, D: 1, O: 1, AS: 1, ST: 1, FV: 1, RV: 1, TO: -1, AG: -1, CM: -1, OF: -1, CMT: -1, CMU: -1, CMD: -1, B: -1};
+const surname = s => String(s || "").split(" ").filter(w => !/^(Jr\.?|Sr\.?|II|III|IV)$/i.test(w)).slice(-1)[0] || s;
+let lastPir = null, lastPlay = {}, pbpDone = {}, seasonRank = null;
+async function racePlays(){
+  if (!round || !games.length || typeof ElData?.allPlays !== "function") return;
+  // who counts, by player code (a player can be on more than one team)
+  const who = {};
+  COACHES.forEach(c => rosters[c.name].forEach(p => { if (shareOf(c.name, p) > 0) (who[p.code] = who[p.code] || []).push({n: c.name, p}); }));
+  const started = relevantGames().filter(g => DEMO || new Date(g.u) <= new Date());
+  // 1) pills: how much each counting player's PIR moved since the last refresh (box scores), named after his newest plays
+  const now = {}, pills = [];
+  for (const g of started){ const b = box[g.c]; if (!b?.teams) continue; for (const t of b.teams) for (const [code, st] of Object.entries(t.pl)) if (who[code]) now[code] = {pir: +st.pir || 0, live: !!b.live}; }
+  const fresh = {};
+  await Promise.all(started.map(async g => {
+    const b = box[g.c]; if (!b || b.pending) return;
+    if (!b.live && pbpDone[g.c]) return;                       // finished games: read once
+    try{
+      const d = await ElData.allPlays(g.c);
+      const list = d.list.map(e => ({...e, g}));
+      pbpDone[g.c] = {list, live: b.live};
+      const was = lastPlay[g.c] ?? Infinity; lastPlay[g.c] = Math.max(0, ...list.map(e => +e.n || 0));
+      list.filter(e => (+e.n || 0) > was).forEach(e => (fresh[e.code] = fresh[e.code] || []).push(e));
+    }catch{}
+  }));
+  if (lastPir){
+    for (const [code, v] of Object.entries(now)){
+      const d = r1(v.pir - (lastPir[code]?.pir ?? v.pir)); if (!d || !v.live) continue;
+      const acts = (fresh[code] || []).filter(e => PLAY_PIR[e.type]).slice(-2).map(e => PLAY_TXT[e.type]).join(" · ");
+      who[code].forEach(({n, p}) => pills.push({n, d, name: surname(p.name), act: acts}));
+    }
+  }
+  lastPir = now;
+  if (pills.length) Race.pills(pills.slice(0, 12));
+  // 2) the round's plays, newest first
+  const items = [];
+  for (const g of started){
+    const pd = pbpDone[g.c]; if (!pd) continue;
+    const t0 = Date.parse(g.u);
+    pd.list.forEach(e => {
+      const d = PLAY_PIR[e.type]; if (!d || !who[e.code]) return;
+      const qi = /^Q(\d)/.test(e.per) ? +e.per.slice(1) - 1 : 4 + (+e.per.slice(2) || 1) - 1;
+      const m = /^(\d+):(\d+)$/.exec(e.clock || ""), left = m ? +m[1] * 60 + +m[2] : 0, len = qi < 4 ? 600 : 300;
+      const at = t0 + (qi < 4 ? qi * 600 : 2400 + (qi - 4) * 300) * 1000 + (len - left) * 1000 + (+e.n || 0);
+      who[e.code].forEach(({n, p}) => items.push({at, n, team: teamOf(n), name: p.name, img: p.img, act: PLAY_TXT[e.type] || e.type, d, per: e.per.replace(/^Q/, "Q"), clock: e.clock}));
+    });
+  }
+  Race.history(items.sort((a, b) => b.at - a.at));
+}
+/* overtakes in the season standings (Total), while games are on: a banner over whatever page is shown */
+function checkOvertakes(){
+  const rows = raceRows().sort((a, b) => b.sum - a.sum || b.rd - a.rd);
+  const rank = Object.fromEntries(rows.map((r, i) => [r.n, i]));
+  const prev = seasonRank; seasonRank = rank;
+  if (!prev || !rows.some(r => r.live)) return;
+  let best = null;
+  rows.forEach((r, i) => {
+    if (prev[r.n] == null || prev[r.n] <= i) return;
+    const passed = rows.filter(x => prev[x.n] != null && prev[x.n] < prev[r.n] && rank[x.n] > i);
+    if (passed.length && (!best || i < best.i)) best = {r, i, p: passed.sort((a, b) => rank[a.n] - rank[b.n])[0]};
+  });
+  if (!best) return;
+  const o = {place: best.i + 1, up: {team: best.r.team, face: best.r.face}, down: {team: best.p.team, face: best.p.face}};
+  if (window.ELF_EMBED){ try{ parent.postMessage({elf: "overtake", o}, location.origin); return; }catch{} }
+  Overtake.show(o);
+}
+
 /* BasketNews import (worker/bn.js): the saved team link, the last import, Save / Import now */
 const bnTime = t => new Date(t).toLocaleString([], {weekday: "short", hour: "2-digit", minute: "2-digit", hourCycle: "h23"});
 function bnStatus(d){
@@ -992,16 +1075,18 @@ async function refresh(){
     order = [LEAGUE, ...COACHES.map((c, k) => ({n:c.name, k, t:coachTotal(c.name).total})).sort((a, b) => b.t - a.t || a.k - b.k).map(x => x.n)];
     buildSlides();
   } else render();
+  checkOvertakes();
+  racePlays().catch(() => {});
   if (PlayerSheet.isOpen() && selected()) PlayerSheet.update(sheetInfo(selected(), sel.n));
   if (window.GameSheet) GameSheet.update();
   schedule();
 }
 function schedule(){
   clearTimeout(timer);
-  if (elfHidden()) return;
   const rel = relevantGames();
   const now = Date.now();
   const inPlay = rel.some(g => (DEMO || new Date(g.u) <= now) && !(box[g.c] && box[g.c].final));
+  if (document.hidden || (elfHidden() && !inPlay)) return;     // another tab shown: keep up only while games are on (overtake banners)
   let wait = IDLE_POLL;
   if (inPlay) wait = LIVE_POLL;
   else {
