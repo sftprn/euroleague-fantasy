@@ -30,7 +30,7 @@
   .rc-row.fu::after,.rc-fr.fu::after{background:#3DDC8438;animation:rcflash 1.1s ease-out .9s forwards}
   .rc-row.fd::after,.rc-fr.fd::after{background:#FF4D4D38;animation:rcflash 1.1s ease-out .9s forwards}
   @keyframes rcflash{0%{opacity:0}15%{opacity:1}45%{opacity:1}100%{opacity:0}}
-  .rc-face{grid-area:av;height:52px;aspect-ratio:.66;align-self:center}
+  .rc-face{grid-area:av;height:52px;aspect-ratio:.66;align-self:center;margin:0 5px}   /* a little room either side of the face */
   .rc-face img{width:100%;height:100%;object-fit:contain;display:block;filter:drop-shadow(0 3px 8px #000A);-webkit-user-drag:none}
   .rc-rk{grid-area:rk;align-self:center;display:grid;place-items:center;width:22px;height:22px;border-radius:50%;font-size:12px;font-weight:800;background:#FFFFFF0F;border:1px solid var(--line);transition:background .4s,color .4s}
   :is(.rc-row,.rc-fr):is(.p1,.p2,.p3) .rc-rk{color:#1A1A1A;border-color:transparent}
@@ -234,7 +234,6 @@
     w.querySelector("#fsMore").onclick = e => { e.stopPropagation(); const o = top.classList.toggle("open"); w.querySelector("#fsMore").setAttribute("aria-expanded", o); };
     w.addEventListener("click", e => { if (top.classList.contains("open") && !e.target.closest(".fs-acts,#fsMore")) top.classList.remove("open"); });
     w.querySelector("#fsFil").onclick = e => { const b = e.target.closest("[data-f]"); if (!b) return; fFilter = b.dataset.f; drawHist("fsFil", "fsList", fFilter); };
-    w.querySelector("#fsRace").addEventListener("click", e => { const r = e.target.closest("[data-team]"); if (r){ closeFs(); cb.onTeam(r.dataset.team); } });
     addEventListener("resize", () => { if (fsOn){ renderFs(true); fit(); } });
     addEventListener("keydown", e => { if (e.key === "Escape" && fsOn) closeFs(); });
     return w;
@@ -258,7 +257,7 @@
     sorted.forEach((r, i) => {
       let el = fsEls[r.n];
       if (!el){
-        el = fsEls[r.n] = document.createElement("div"); el.className = "rc-fr"; el.dataset.team = r.n;
+        el = fsEls[r.n] = document.createElement("div"); el.className = "rc-fr";   // full screen: rows are for watching, tapping does nothing
         el.innerHTML = `<span class="rc-rk"></span>${faceHTML(r)}<div class="ftx"><div class="rc-nm"><span></span><i></i></div><div class="foc"></div></div><div class="rc-lane"><div class="rc-fill"></div></div><div class="rc-gap"></div>`;
         race.appendChild(el);
       }
