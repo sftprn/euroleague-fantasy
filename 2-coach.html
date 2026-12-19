@@ -108,6 +108,8 @@
   .hd-btn{flex:none;height:32px;padding:0 12px;border-radius:10px;border:1px solid #FFFFFF22;background:#00000059;color:#fff;font:700 13px/1 Inter,system-ui,sans-serif;cursor:pointer;white-space:nowrap;-webkit-tap-highlight-color:transparent}
   .hd-btn:active{background:#FFFFFF24}
   .page .edit-btn{margin-top:12px}
+  .lg-btns{display:flex;gap:10px}   /* Teams table: Play Demo · Classic / Fun Mode */
+  .lg-btns .edit-btn{flex:1;min-width:0}
   /* first slide: the league table (standings) — tap a team to slide to it */
   .lgs .list{background:#000000A6;backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border-radius:16px;overflow:hidden;border:1px solid #FFFFFF22}
   .lgs .row{display:flex;align-items:center;gap:14px;padding:15px 16px;border-top:1px solid var(--line);text-decoration:none;color:inherit}
@@ -710,7 +712,7 @@ function buildSlides(){
           <a class="row" href="${DIRECT ? "2-coach.html" : "/2-coach"}?coach=league&demo=live&new"><div class="who"><b>Live games</b><small>Games tipping off, live PIR climbing</small></div><div class="score"><span class="chev">›</span></div></a>
         </div>
       </div>
-      <button class="edit-btn" data-edit type="button"></button>
+      <div class="lg-btns"><button class="edit-btn" id="demoBtn" type="button"></button><button class="edit-btn" id="modeBtn" type="button"></button></div>
     </div></div></section>` : `
     <section class="slide" data-coach="${esc(n)}"><div class="pscroll"><div class="page">
       <div class="list"></div>
@@ -718,6 +720,7 @@ function buildSlides(){
     </div></div></section>`).join("");
   $("#dots").innerHTML = order.map(n => `<button data-go="${esc(n)}" class="${n === WATCH ? "w" : n === LEAGUE ? "l" : ""}" aria-label="${esc(teamOf(n))}"></button>`).join("");
   wireLeagueList();
+  lgButtons();
   built = true;
   render();
   goTo(cur, false);
@@ -789,7 +792,8 @@ function render(){
 /* ───────── league table slide (was the League page's Teams tab) ───────── */
 // the headline of this screen (set in Edit, shared with everyone); "Teams" when none is set
 const pageTitle = () => ((Shared.enabled && Shared.ready ? Shared.settings?.title : store.get("elf.title", "")) || "").trim() || "Teams";
-let lgEditing = false, sortBy = "round";
+let lgEditing = false, sortBy = "round", classic = false;
+try{ classic = localStorage.getItem("elf.tableMode") === "classic"; }catch{}
 try{ sortBy = localStorage.getItem("elf.teamsSort") === "total" ? "total" : "round"; }catch{}
 // custom PIR (set by hand in edit mode): Total = custom PIR + this round's PIR
 const baseOf = n => +((Shared.enabled && Shared.ready) ? Shared.coaches[n]?.base : store.get("elf.base", {})[n]) || 0;
@@ -814,6 +818,18 @@ function renderLeague(){
     </div>`).join("") + `</div>`;
     return;
   }
+  if (classic){                       // Classic Mode: the plain table as it was before the race
+    list._race = false;
+    const tot = sortBy === "total", rd = `Round${round ? " " + round : ""}`;
+    setHTML(list, `<div class="list tbl"><div class="th"><span class="lt">${tot ? "Total" : rd}</span><button class="hd-btn" type="button" data-sort="${tot ? "round" : "total"}">Show ${tot ? rd : "Total"}</button></div>${rows.map((c, i) => `
+    <div class="row${i === 0 ? " lead" : ""}" data-team="${esc(c.name)}" role="button" tabindex="0">
+      <div class="rank">${i + 1}</div>
+      <div class="who"><b>${esc(c.team)}</b></div>
+      <div class="c-pts">${!tot && c.live ? '<i class="live-dot"></i>' : ""}${fmtShort(tot ? c.sum : c.total)}</div>
+    </div>`).join("")}</div>`);
+    return;
+  }
+  list._html = null;
   // the race (assets/race.js): faces, places, bars; "Show Total / Round" and "Show History" in its header; tap a team → its page
   Race.render(list, raceRows(), {mode: sortBy, round, title: pageTitle()});
 }
@@ -831,6 +847,24 @@ Race.init({
 });
 $("#fsBtn").innerHTML = window.RACE_EXPAND_ICON || "⤢";
 $("#fsBtn").onclick = () => Race.openFs();
+/* under the Teams table: Play Demo (the live demo; Exit Demo while in it) and Classic Mode ⇄ Fun Mode (this phone only) */
+function lgButtons(){
+  const d = $("#demoBtn"), m = $("#modeBtn"); if (!d || !m) return;
+  d.textContent = window.ELF_DEMO || DEMO ? "Exit Demo" : "Play Demo";
+  m.textContent = classic ? "Fun Mode" : "Classic Mode";
+}
+track.addEventListener("click", e => {
+  if (e.target.closest("#demoBtn")){
+    const inDemo = window.ELF_DEMO || DEMO;
+    const url = DIRECT ? `2-coach.html?coach=league${inDemo ? "" : "&demo=live&new"}` : window.ELF_EMBED ? (inDemo ? "/" : "/?demo=live&new") : `/2-coach?coach=league${inDemo ? "" : "&demo=live&new"}`;
+    (window.ELF_EMBED ? top : window).location.href = url;
+    return;
+  }
+  if (e.target.closest("#modeBtn")){
+    classic = !classic; try{ localStorage.setItem("elf.tableMode", classic ? "classic" : "fun"); }catch{}
+    $("#lgList")._html = null; renderLeague(); lgButtons();
+  }
+});
 
 /* plays: pills above the bars when a counting player's PIR moves, the round's play list, and overtake banners */
 const PLAY_TXT = {"2FGM": "made 2", "3FGM": "made 3", FTM: "free throw", "2FGA": "missed 2", "3FGA": "missed 3", FTA: "missed FT", D: "def. rebound", O: "off. rebound",
