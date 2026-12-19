@@ -110,6 +110,7 @@
   .page .edit-btn{margin-top:12px}
   .lg-btns{display:flex;gap:10px}   /* Teams table: Play Demo · Classic / Fun Mode */
   .lg-btns .edit-btn{flex:1;min-width:0}
+  .lg-btns .edit-btn[hidden]{display:none}
   /* first slide: the league table (standings) — tap a team to slide to it */
   .lgs .list{background:#000000A6;backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border-radius:16px;overflow:hidden;border:1px solid #FFFFFF22}
   .lgs .row{display:flex;align-items:center;gap:14px;padding:15px 16px;border-top:1px solid var(--line);text-decoration:none;color:inherit}
@@ -712,7 +713,7 @@ function buildSlides(){
           <a class="row" href="${DIRECT ? "2-coach.html" : "/2-coach"}?coach=league&demo=live&new"><div class="who"><b>Live games</b><small>Games tipping off, live PIR climbing</small></div><div class="score"><span class="chev">›</span></div></a>
         </div>
       </div>
-      <div class="lg-btns"><button class="edit-btn" id="demoBtn" type="button"></button><button class="edit-btn" id="modeBtn" type="button"></button></div>
+      <div class="lg-btns"><button class="edit-btn" id="modeBtn" type="button"></button><button class="edit-btn" id="demoBtn" type="button"></button></div>
     </div></div></section>` : `
     <section class="slide" data-coach="${esc(n)}"><div class="pscroll"><div class="page">
       <div class="list"></div>
@@ -792,8 +793,9 @@ function render(){
 /* ───────── league table slide (was the League page's Teams tab) ───────── */
 // the headline of this screen (set in Edit, shared with everyone); "Teams" when none is set
 const pageTitle = () => ((Shared.enabled && Shared.ready ? Shared.settings?.title : store.get("elf.title", "")) || "").trim() || "Teams";
-let lgEditing = false, sortBy = "round", classic = false;
-try{ classic = localStorage.getItem("elf.tableMode") === "classic"; }catch{}
+let lgEditing = false, sortBy = "round", classic = true;
+classic = true;
+try{ classic = localStorage.getItem("elf.tableMode") !== "fun"; }catch{}   // Classic is the default; Fun Mode is per phone
 try{ sortBy = localStorage.getItem("elf.teamsSort") === "total" ? "total" : "round"; }catch{}
 // custom PIR (set by hand in edit mode): Total = custom PIR + this round's PIR
 const baseOf = n => +((Shared.enabled && Shared.ready) ? Shared.coaches[n]?.base : store.get("elf.base", {})[n]) || 0;
@@ -850,7 +852,9 @@ $("#fsBtn").onclick = () => Race.openFs();
 /* under the Teams table: Play Demo (the live demo; Exit Demo while in it) and Classic Mode ⇄ Fun Mode (this phone only) */
 function lgButtons(){
   const d = $("#demoBtn"), m = $("#modeBtn"); if (!d || !m) return;
-  d.textContent = window.ELF_DEMO || DEMO ? "Exit Demo" : "Play Demo";
+  const inDemo = !!(window.ELF_DEMO || DEMO);
+  d.textContent = inDemo ? "Exit Demo" : "Play Demo";
+  d.hidden = classic && !inDemo;                    // Play Demo only in Fun Mode (Exit Demo always while in the demo)
   m.textContent = classic ? "Fun Mode" : "Classic Mode";
 }
 track.addEventListener("click", e => {
