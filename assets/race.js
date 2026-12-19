@@ -46,7 +46,7 @@
     font-size:13px;font-weight:800;color:#0B0B0D;font-variant-numeric:tabular-nums;transition:width .9s cubic-bezier(.6,0,.2,1)}
   .rc-pop{position:absolute;bottom:calc(100% + 2px);display:inline-flex;align-items:baseline;gap:5px;white-space:nowrap;padding:3px 9px 4px;border-radius:999px;background:#0B0B0D;
     border:1px solid #FFFFFF2E;font-size:12px;pointer-events:none;transform:translateX(-50%);animation:rcrise 2.4s cubic-bezier(.2,.7,.2,1) forwards;z-index:3}
-  .rc-pop b{font-weight:800;font-size:13.5px} .rc-pop .pos{color:var(--win)} .rc-pop .neg{color:var(--loss)} .rc-pop .pn{font-weight:700} .rc-pop .act{color:#FFFFFF99}
+  .rc-pop b{font-weight:800;font-size:13.5px} .rc-pop .up{color:var(--win)} .rc-pop .dn{color:var(--loss)} .rc-pop .pn{font-weight:700} .rc-pop .act{color:#FFFFFF99}
   @keyframes rcrise{0%{opacity:0;transform:translate(-50%,8px) scale(.85)}12%{opacity:1;transform:translate(-50%,0) scale(1.04)}20%{transform:translate(-50%,0) scale(1)}75%{opacity:1;transform:translate(-50%,-3px)}100%{opacity:0;transform:translate(-50%,-10px)}}
   /* plays (in the table box and in full screen) */
   .rc-filters{display:flex;gap:6px;padding:10px 12px;overflow-x:auto;scrollbar-width:none;border-bottom:1px solid var(--line)}
@@ -63,7 +63,7 @@
   .rc-ev .act{grid-area:act;font-size:13px;color:#FFFFFFB3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .rc-ev .act em{font-style:normal;color:var(--dim);margin-right:6px}
   .rc-ev .d{grid-area:d;text-align:right;font-weight:800;font-size:16px}
-  .rc-ev .d.pos{color:var(--win)} .rc-ev .d.neg{color:var(--loss)}
+  .rc-ev .d.up{color:var(--win)} .rc-ev .d.dn{color:var(--loss)}
   .rc-empty{padding:28px 16px;color:var(--muted);text-align:center;font-size:14px}
   /* full screen */
   #fsWrap{position:fixed;inset:0;z-index:30;display:none;flex-direction:column;background:#000;isolation:isolate;--cir:clamp(34px,3.2vw,52px);--frh:80px}
@@ -185,7 +185,7 @@
     if (!el) return;
     const lane = el.querySelector(".rc-lane"), s = document.createElement("div");
     s.className = "rc-pop";
-    s.innerHTML = `<b class="${p.d > 0 ? "pos" : "neg"}">${p.d > 0 ? "+" : ""}${fmt(p.d).replace(/\.0$/, "")}</b><span class="pn">${esc(p.name)}</span>${p.act ? `<span class="act">${esc(p.act)}</span>` : ""}`;
+    s.innerHTML = `<b class="${p.d > 0 ? "up" : "dn"}">${p.d > 0 ? "+" : ""}${fmt(p.d).replace(/\.0$/, "")}</b><span class="pn">${esc(p.name)}</span>${p.act ? `<span class="act">${esc(p.act)}</span>` : ""}`;
     lane.appendChild(s);
     const lw = lane.clientWidth, pw = s.offsetWidth, x = Math.min(Math.max(lw * (el._w || 0) / 100, pw / 2), lw - pw / 2);
     s.style.left = x + "px";
@@ -201,7 +201,7 @@
     return `<div class="rc-ev"><div class="pic">${e.img ? `<img src="${esc(e.img)}" alt="" loading="lazy" onerror="this.remove()">` : ""}</div>
       <div class="pl">${esc(e.name)}<small>${esc(e.team)}</small></div>
       <div class="act"><em>${esc(e.per)}${e.clock ? " " + esc(e.clock) : ""}</em>${esc(e.act)}</div>
-      <div class="d ${e.d > 0 ? "pos" : "neg"}">${e.d > 0 ? "+" : ""}${e.d}</div></div>`;
+      <div class="d ${e.d > 0 ? "up" : "dn"}">${e.d > 0 ? "+" : ""}${e.d}</div></div>`;
   }
   function drawHist(filId, listId, f){
     const fil = document.getElementById(filId), list = document.getElementById(listId); if (!fil || !list) return;
