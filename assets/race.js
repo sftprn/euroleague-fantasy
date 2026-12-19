@@ -26,7 +26,9 @@
   }
   function sparkPath(n){
     const a = series[n] || [], now = Date.now(); if (!a.length) return "";
-    const pts = a.map(p => ({x: Math.max(0, 100 - (now - p.t) / WIN * 100), v: p.v}));
+    // the last 10 minutes; until the page has watched that long, the line spans what it has seen (at least a minute)
+    const first = Math.min(...Object.values(series).map(x => x[0]?.t ?? now)), win = Math.min(WIN, Math.max(60e3, now - first));
+    const pts = a.map(p => ({x: Math.max(0, 100 - (now - p.t) / win * 100), v: p.v}));
     pts.push({x: 100, v: a[a.length - 1].v});
     const lo = Math.min(...pts.map(p => p.v)), hi = Math.max(...pts.map(p => p.v), lo + 1);
     const y = v => 28 - (v - lo) / (hi - lo) * 26;
