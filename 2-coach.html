@@ -795,7 +795,8 @@ function render(){
 const pageTitle = () => ((Shared.enabled && Shared.ready ? Shared.settings?.title : store.get("elf.title", "")) || "").trim() || "Teams";
 let lgEditing = false, sortBy = "round", classic = true;
 classic = true;
-try{ classic = localStorage.getItem("elf.tableMode") !== "fun"; }catch{}   // Classic is the default; Fun Mode is per phone
+try{ classic = (localStorage.getItem("elfTableMode") || localStorage.getItem("elf.tableMode")) !== "fun"; }catch{}   // Classic is the default; Fun Mode is per phone.
+// "elfTableMode" (no "elf." prefix) is shared with the demo, so Play Demo opens in whichever mode was on
 try{ sortBy = localStorage.getItem("elf.teamsSort") === "total" ? "total" : "round"; }catch{}
 // custom PIR (set by hand in edit mode): Total = custom PIR + this round's PIR
 const baseOf = n => +((Shared.enabled && Shared.ready) ? Shared.coaches[n]?.base : store.get("elf.base", {})[n]) || 0;
@@ -854,7 +855,6 @@ function lgButtons(){
   const d = $("#demoBtn"), m = $("#modeBtn"); if (!d || !m) return;
   const inDemo = !!(window.ELF_DEMO || DEMO);
   d.textContent = inDemo ? "Exit Demo" : "Play Demo";
-  d.hidden = classic && !inDemo;                    // Play Demo only in Fun Mode (Exit Demo always while in the demo)
   m.textContent = classic ? "Fun Mode" : "Classic Mode";
 }
 track.addEventListener("click", e => {
@@ -865,7 +865,7 @@ track.addEventListener("click", e => {
     return;
   }
   if (e.target.closest("#modeBtn")){
-    classic = !classic; try{ localStorage.setItem("elf.tableMode", classic ? "classic" : "fun"); }catch{}
+    classic = !classic; try{ localStorage.setItem("elfTableMode", classic ? "classic" : "fun"); }catch{}
     $("#lgList")._html = null; renderLeague(); lgButtons();
   }
 });
