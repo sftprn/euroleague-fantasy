@@ -15,6 +15,25 @@
   let cb = {onTeam: () => {}, onMode: () => {}}, state = {rows: [], mode: "round", round: 0, title: ""}, hist = [];
   let boxView = "race", fsView = "race", fsOn = false, bFilter = "all", fFilter = "all";
   const els = {}, fsEls = {}, ranks = {}, fsRanks = {};
+  const WIN = 10 * 60e3, series = {};               // each team's round points over the last 10 minutes (full screen line)
+  function track(rows){
+    const now = Date.now();
+    rows.forEach(r => {
+      const a = series[r.n] = series[r.n] || [];
+      if (!a.length || a[a.length - 1].v !== r.rd) a.push({t: now, v: r.rd});
+      while (a.length > 2 && a[1].t < now - WIN) a.shift();      // keep one point from before the window, so the line starts at its edge
+    });
+  }
+  function sparkPath(n){
+    const a = series[n] || [], now = Date.now(); if (!a.length) return "";
+    const pts = a.map(p => ({x: Math.max(0, 100 - (now - p.t) / WIN * 100), v: p.v}));
+    pts.push({x: 100, v: a[a.length - 1].v});
+    const lo = Math.min(...pts.map(p => p.v)), hi = Math.max(...pts.map(p => p.v), lo + 1);
+    const y = v => 28 - (v - lo) / (hi - lo) * 26;
+    let d = `M${pts[0].x},${y(pts[0].v)}`;
+    for (let i = 1; i < pts.length; i++) d += `H${pts[i].x}V${y(pts[i].v)}`;   // steps: points arrive in jumps
+    return d;
+  }
 
   const CSS = `
   .lgs .rc{position:relative}
@@ -83,7 +102,7 @@
   .fs-ib:active{background:#FFFFFF24}
   .fs-stage{position:relative;flex:1;min-height:0;border-top:1px solid #FFFFFF1F;margin-bottom:var(--sab, env(safe-area-inset-bottom))}
   .fs-race{position:absolute;inset:0}
-  .rc-fr{position:absolute;left:0;right:0;height:var(--frh);display:grid;grid-template-columns:var(--cir) auto minmax(0,22vw) minmax(0,1fr) 7vw;grid-template-areas:"rk av nm lane gap";
+  .rc-fr{position:absolute;left:0;right:0;height:var(--frh);display:grid;grid-template-columns:var(--cir) auto minmax(0,22vw) minmax(0,1fr) 9vw 7vw;grid-template-areas:"rk av nm lane spark gap";
     column-gap:1.4vw;align-items:center;padding:0 3vw;border-bottom:1px solid #FFFFFF1F;isolation:isolate;transition:top .9s cubic-bezier(.6,0,.2,1),background .4s}
   .rc-fr.p1{background:#FFFFFF12}.rc-fr.p2{background:#FFFFFF0C}.rc-fr.p3{background:#FFFFFF07}
   .rc-fr .rc-rk{width:var(--cir);height:var(--cir);font-size:calc(var(--cir)*.42)}
@@ -97,6 +116,8 @@
   .rc-fr .rc-fill{font-size:calc(var(--frh)*.3);padding-right:.5em;min-width:4.6em}
   .rc-fr .rc-pop{font-size:calc(var(--frh)*.17)} .rc-fr .rc-pop b{font-size:1.2em}
   .rc-fr .rc-gap{font-size:calc(var(--frh)*.22);color:#FFFFFF8C}
+  .rc-spark{grid-area:spark}
+  .rc-spark svg{width:100%;height:calc(var(--frh)*.45);overflow:visible;display:block}
   .fs-hist{position:absolute;inset:0;display:flex;flex-direction:column}
   .fs-hist[hidden],.fs-race[hidden]{display:none}
   .fs-hist .rc-filters{padding:12px 3vw}
@@ -107,7 +128,7 @@
     .rc-fr{grid-template-columns:auto auto minmax(0,1fr) auto;grid-template-areas:"av rk nm gap" "av lane lane lane";align-content:center;row-gap:8px;column-gap:10px;padding:0 4vw}
     .rc-fr .rc-rk{width:24px;height:24px;font-size:12px}
     .rc-fr .rc-face{height:calc(var(--frh)*.7)}
-    .rc-fr .rc-nm{font-size:16px} .rc-fr .foc{display:none}
+    .rc-fr .rc-nm{font-size:16px} .rc-fr .foc{display:none} .rc-spark{display:none}
     .rc-fr .rc-lane{height:22px;border-radius:7px} .rc-fr .rc-fill{font-size:13px} .rc-fr .rc-gap{font-size:14px} .rc-fr .rc-pop{font-size:12px}
     .fs-top{padding:calc(12px + var(--sat, env(safe-area-inset-top))) 4vw 12px}
   }
@@ -154,6 +175,7 @@
   function render(list, rows, opts){
     injectCSS();
     state = {...state, ...opts, rows};
+    track(rows);
     if (!list._race || !list.querySelector("#rcRace")) skeleton(list);
     const race = list.querySelector("#rcRace");
     const sorted = [...rows].sort((a, b) => val(b) - val(a) || b.sum - a.sum), w = scale(sorted), lead = val(sorted[0]);
@@ -258,7 +280,7 @@
       let el = fsEls[r.n];
       if (!el){
         el = fsEls[r.n] = document.createElement("div"); el.className = "rc-fr";   // full screen: rows are for watching, tapping does nothing
-        el.innerHTML = `<span class="rc-rk"></span>${faceHTML(r)}<div class="ftx"><div class="rc-nm"><span></span><i></i></div><div class="foc"></div></div><div class="rc-lane"><div class="rc-fill"></div></div><div class="rc-gap"></div>`;
+        el.innerHTML = `<span class="rc-rk"></span>${faceHTML(r)}<div class="ftx"><div class="rc-nm"><span></span><i></i></div><div class="foc"></div></div><div class="rc-lane"><div class="rc-fill"></div></div><div class="rc-spark" title="Last 10 minutes"><svg viewBox="0 0 100 30" preserveAspectRatio="none" aria-hidden="true"><path fill="none" stroke-width="2.5" stroke-linejoin="round" vector-effect="non-scaling-stroke"/></svg></div><div class="rc-gap"></div>`;
         race.appendChild(el);
       }
       const was = fsRanks[r.n]; fsRanks[r.n] = i;
@@ -271,6 +293,7 @@
       const f = el.querySelector(".rc-fill"); f.style.width = sc(val(r)) + "%"; f.textContent = fmt(val(r));
       f.style.background = `linear-gradient(90deg,${r.color}55,${r.color}CC)`;
       el._w = sc(val(r));
+      const sp = el.querySelector(".rc-spark path"); sp.setAttribute("stroke", r.color); sp.setAttribute("d", sparkPath(r.n));
       el.querySelector(".rc-gap").textContent = i === 0 ? "Leader" : "−" + fmt(lead - val(r));
     });
   }
