@@ -83,6 +83,25 @@
     post("teams", m); post("league", m);
   }
   let xfade = 0, waitSlid = 0, onSlid = null;
+  // A section can stop answering (iOS sometimes drops a frame's page while the app sits in the background, or a load
+  // failed): it then shows nothing and taps do nothing until the whole app is refreshed. So each time a section is shown,
+  // the shell pings it; no answer within 2.5 s → that section alone is reloaded, on the screen it should show.
+  let pingId = 0; const pongs = {};
+  function checkAlive(sec){
+    const f = frames[sec]; if (!f || !f._ready) return;      // still loading: nothing to check yet
+    const id = ++pingId; pongs[sec] = 0;
+    post(sec, {elf: "ping", id});
+    setTimeout(() => {
+      if (pongs[sec] === id || frames[sec] !== f || secOf(tab) !== sec) return;
+      const n = document.createElement("iframe");
+      n.title = f.title; n.className = f.className;
+      const u = new URL(f.src, location.href);
+      if (sec === "league") u.searchParams.set("view", tab === "teams" ? "games" : tab);
+      u.searchParams.delete("new");
+      n.src = u.pathname + u.search.replace(/=(&|$)/g, "$1");
+      f.replaceWith(n); frames[sec] = n;
+    }, 2500);
+  }
   function show(t){
     const from = tab;
     tab = t;
@@ -104,6 +123,7 @@
       post(sec, {elf: "slide", dir, enter: true});
     } else for (const k in frames) frames[k].classList.toggle("off", k !== sec);
     for (const k in frames) post(k, {elf: "show", on: k === sec});
+    checkAlive(sec);
     document.getElementById("elfNav")?.classList.remove("cover");
     if (sec === "league") post("league", {elf: "view", view: t});
     document.title = {teams: "Teams", games: "Games", players: "Players", watchlist: "Watchlist"}[t] + " · EL Fantasy";
@@ -114,6 +134,7 @@
   addEventListener("message", e => {                      // a section finished loading: give it the safe areas and tell it if it's shown
     if (e.origin !== location.origin) return;
     if (e.data?.elf === "slid"){ onSlid?.(e.source); return; }   // the section has started its slide: show it
+    if (e.data?.elf === "pong"){ for (const k in frames) if (frames[k].contentWindow === e.source) pongs[k] = e.data.id; return; }
     if (e.data?.elf === "overtake"){ window.Overtake?.show(e.data.o); return; }   // Teams saw an overtake: banner over whatever tab is shown
     if (e.data?.elf === "cover"){                         // a bottom sheet opened / closed in the shown section: bar out of the way / back
       const shown = frames[secOf(tab)]; if (!shown || shown.contentWindow === e.source) document.getElementById("elfNav")?.classList.toggle("cover", !!e.data.on);
@@ -122,13 +143,14 @@
     if (e.data?.elf !== "ready") return;
     insets();
     for (const k in frames) if (frames[k].contentWindow === e.source){
+      frames[k]._ready = true;
       post(k, {elf: "show", on: k === secOf(tab)});
       if (k === "league" && tab !== "teams") post("league", {elf: "view", view: tab});
     }
   });
   addEventListener("resize", insets);
   Nav.init({active: tab, onTap: k => {
-    if (k === tab){ k === "teams" ? post("teams", {elf: "teams-top"}) : post("league", {elf: "view", view: k}); return true; }   // same tab: back to its top
+    if (k === tab){ k === "teams" ? post("teams", {elf: "teams-top"}) : post("league", {elf: "view", view: k}); checkAlive(secOf(k)); return true; }   // same tab: back to its top (and make sure it's alive)
     show(k);
     return true;
   }});

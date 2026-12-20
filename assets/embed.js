@@ -27,6 +27,7 @@ window.ELF_PAGE_SLIDE = false;
       if (was && d.on) dispatchEvent(new Event("elf-show"));
     }
     if (d.elf === "slide") slide(d.dir, d.enter);
+    if (d.elf === "ping"){ try{ parent.postMessage({elf: "pong", id: d.id}, location.origin); }catch{} }   // the shell checks this section is alive
     dispatchEvent(new CustomEvent("elf-msg", {detail: d}));
   });
   // switching sections: the new page's content slides in a little. Movement only, no fading (a fade would switch the
