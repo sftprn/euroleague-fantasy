@@ -11,6 +11,7 @@
   if (MODE !== "live" && MODE !== "round") return;           // plain ?demo = the older coach-page replay
   if (location.protocol === "file:") return;
   window.ELF_DEMO = MODE;
+  const IN_SHELL = window.self !== window.top && qs.has("embed");   // shown inside the app shell (index.html)
 
   /* ── keep demo data apart: everything the pages save goes under its own prefix ── */
   const PFX = `elfdemo.${MODE}.`;
@@ -290,7 +291,7 @@
     const html = `<b>DEMO</b><span>${MODE === "live" ? "Live games" : "Start round"}</span>
       ${btnShown ? `<button data-act="other">${other ? "Other phone: undo" : "Other phone: tap"}</button>` : ""}
       <button data-act="reset" aria-label="Start the demo over">↺</button>
-      <a data-act="exit" data-demo-exit href="/1-league" aria-label="Leave the demo">✕</a>`;
+      <a data-act="exit" data-demo-exit href="${IN_SHELL ? "/" : "/1-league"}"${IN_SHELL ? ' target="_top"' : ""} aria-label="Leave the demo">✕</a>`;
     if (html !== bar._html) bar.innerHTML = bar._html = html;   // only touch it when something changed
   }
   function mountBar(){
@@ -310,7 +311,9 @@
     document.body.appendChild(bar);
     bar.addEventListener("click", async e => {
       const b = e.target.closest("[data-act]"); if (!b) return;
-      if (b.dataset.act === "reset"){ e.preventDefault(); wipe(); location.reload(); }
+      // inside the app shell both sections run the demo: start over / leave for the whole app, never inside one frame
+      // (a frame that navigated on its own became a second app inside the first, and Teams stopped switching)
+      if (b.dataset.act === "reset"){ e.preventDefault(); wipe(); if (IN_SHELL) top.location.href = `/?demo=${MODE}&new`; else location.reload(); }
       if (b.dataset.act === "other"){
         await ready;
         vote(OTHER, W.state.league.round, !W.state.league.votes.includes(OTHER));
